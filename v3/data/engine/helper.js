@@ -52,7 +52,10 @@ if (typeof self.execute === 'undefined') {
   });
 }
 
-self.crop = (href, {width, height, left, top}, mode = 'normal') => new Promise((resolve, reject) => {
+// a missing box (a re-run on a panel whose job setup failed) must not
+// crash the destructure; falsy width/height already degrade to the
+// full image below
+self.crop = (href, {width, height, left, top} = {}, mode = 'normal') => new Promise((resolve, reject) => {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   const img = new Image();

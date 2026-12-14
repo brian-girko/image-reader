@@ -416,10 +416,14 @@ Use Ctrl + Click or Command + Click to remove local language training data`,
       }
       /* methods */
       prepare() {
-        // frequently used
+        // frequently used; a stored entry can outlive its option (e.g. the
+        // srp -> srp_latn rename), and a throw here strands the element
+        // without its geometry, crashing the next re-run on the missing box
         for (const lang of this.prefs['frequently-used']) {
-          const e = this.shadowRoot.querySelector(`option[value="${lang}"]`).cloneNode(true);
-          this.shadowRoot.getElementById('frequently-used').appendChild(e);
+          const e = this.shadowRoot.querySelector(`option[value="${lang}"]`);
+          if (e) {
+            this.shadowRoot.getElementById('frequently-used').appendChild(e.cloneNode(true));
+          }
         }
         // language
         this.language(this.prefs.lang);
