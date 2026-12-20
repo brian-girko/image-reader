@@ -107,6 +107,17 @@ Use Ctrl + Click or Command + Click to remove local language training data`,
             #result:empty::before {
               content: attr(data-msg);
             }
+            #notice {
+              margin: 0 0 var(--gap);
+              padding: 8px 10px;
+              border-left: 3px solid #b8860b;
+              border-radius: 3px;
+              background: #fff4d6;
+              color: #5c4300;
+            }
+            #notice:empty {
+              display: none;
+            }
             #result .ocr_par:first-child {
               margin-top: 0;
             }
@@ -126,7 +137,7 @@ Use Ctrl + Click or Command + Click to remove local language training data`,
             }
             .options {
               display: grid;
-              grid-template-columns: 1fr 10px 1fr 32px;
+              grid-template-columns: minmax(0, 1fr) 10px minmax(0, 1fr) 32px;
               background: rgba(0, 0, 0, 0.05);
               margin-bottom: var(--gap);
               margin-left: -3px;
@@ -152,6 +163,8 @@ Use Ctrl + Click or Command + Click to remove local language training data`,
               background-color: transparent;
               outline: none;
               padding: calc(var(--gap) / 2) 0;
+              min-width: 0;
+              width: 100%;
             }
             .sep {
               justify-self: center;
@@ -379,7 +392,8 @@ Use Ctrl + Click or Command + Click to remove local language training data`,
                 <option value='4.0.0'>Tesseract Better Accuracy</option>
                 <option value='4.0.0_best'>Tesseract Best Accuracy</option>
                 <hr/>
-                <option value='onnx-community/granite-docling-258M-ONNX'>IBM Granite (experimental)</option>
+                <option value='onnx-community/granite-docling-258M-ONNX'>IBM Granite</option>
+                <option value='granite-v2-500m'>IBM Granite V2 High Accuracy (WebGPU)</option>
               </select>
               <button id="settings" title="Open Options">
                 <svg viewBox="0 0 48 48" width="18" height="18">
@@ -394,6 +408,7 @@ Use Ctrl + Click or Command + Click to remove local language training data`,
               <progress id="recognize" value="0" max="1"></progress>
             </div>
 
+            <div id="notice" role="status"></div>
             <div id="result" data-msg="Please wait..."></div>
             <div id="tools">
               <input type="button" value="Expand" id="expand">
@@ -443,6 +458,7 @@ Use Ctrl + Click or Command + Click to remove local language training data`,
         const parser = new DOMParser();
         const doc = parser.parseFromString(o.hocr || o.html, 'text/html');
         this.clear();
+        this.shadowRoot.getElementById('notice').textContent = o.notice || '';
 
         if (this.dataset.engine === 'tesseract') {
           // drop the machine attributes so that selection copies (Ctrl+C) are
@@ -499,6 +515,7 @@ Use Ctrl + Click or Command + Click to remove local language training data`,
       clear() {
         this.shadowRoot.getElementById('result').removeAttribute('contenteditable');
         this.shadowRoot.getElementById('result').textContent = '';
+        this.shadowRoot.getElementById('notice').textContent = '';
       }
       enable() {
         this.shadowRoot.getElementById('copy').disabled = false;

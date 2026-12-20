@@ -407,12 +407,16 @@ chrome.runtime.onMessage.addListener((request, sender, response) => {
     });
   }
   else if (request.method === 'remove-indexeddb') {
-    // the manual purge (close with ctrl/meta) also drops 'hf-model-cache',
-    // the Granite model cache, so a broken entry or an upstream model
-    // update can be recovered; an accuracy switch must not, its entries
-    // are accuracy-independent and re-downloading would cost hundreds of MB
+    // the manual purge (close with ctrl/meta) also drops the Granite model
+    // caches, so a broken entry or an upstream model update can be recovered;
+    // an accuracy switch must not, its entries are accuracy-independent and
+    // re-downloading would cost hundreds of MB
     (request.purge ?
-      Promise.all([caches.delete('traineddata'), caches.delete('hf-model-cache')]) :
+      Promise.all([
+        caches.delete('traineddata'),
+        caches.delete('hf-model-cache'),
+        caches.delete('granite-v2-pack')
+      ]) :
       caches.delete('traineddata')
     ).finally(response);
     try {

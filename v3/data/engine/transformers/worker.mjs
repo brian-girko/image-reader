@@ -1,5 +1,82 @@
-import {env, AutoProcessor, AutoModelForVision2Seq, TextStreamer, load_image} from './transformers.js';
+import {env, AutoProcessor, AutoModelForVision2Seq, Tensor, TextStreamer, cat, load_image} from './transformers.js';
 import {doclingToHtml} from './parser.js';
+
+// Keep the vision encoder memory bounded by processing a few page tiles per ONNX run.
+const TILE_BATCH = 2;
+let tileStats = null;
+
+const installTileBatching = instance => {
+  if (instance.__tileBatching) {
+    return;
+  }
+  instance.__tileBatching = true;
+  const encodeImage = instance.encode_image.bind(instance);
+
+  instance.encode_image = async ({pixel_values, pixel_attention_mask}) => {
+    const tiles = pixel_values.dims[1];
+    if (!tiles) {
+      return encodeImage({pixel_values, pixel_attention_mask});
+    }
+
+    const start = performance.now();
+    self.postMessage({
+      type: 'REPORT',
+      status: `Reading image: 0 of ${tiles} tiles`,
+      progress: 0,
+      progressType: 'recognize'
+    });
+
+    const chunks = [];
+    try {
+      for (let i = 0; i < tiles; i += TILE_BATCH) {
+        const end = Math.min(i + TILE_BATCH, tiles);
+        const chunkPixels = pixel_values.slice(null, [i, end]);
+        const chunkMask = pixel_attention_mask ? pixel_attention_mask.slice(null, [i, end]) : null;
+        try {
+          const features = await encodeImage({
+            pixel_values: chunkPixels,
+            ...(chunkMask ? {pixel_attention_mask: chunkMask} : {})
+          });
+          const data = features.location === 'cpu' ? features.data : await features.getData();
+          chunks.push(new Tensor(features.type, data.slice(), features.dims));
+          features.dispose();
+        }
+        finally {
+          chunkPixels.dispose();
+          chunkMask?.dispose();
+        }
+        self.postMessage({
+          type: 'REPORT',
+          status: `Reading image: ${end} of ${tiles} tiles`,
+          progress: end / tiles,
+          progressType: 'recognize'
+        });
+      }
+
+      // The vision encoder returns [tiles, image_seq_len, hidden], so
+      // concatenate the per-batch outputs along the tile dimension.
+      const features = chunks.length === 1 ? chunks[0] : cat(chunks, 0);
+      if (chunks.length > 1) {
+        for (const chunk of chunks) {
+          chunk.dispose();
+        }
+      }
+      tileStats = {
+        tiles,
+        batch: TILE_BATCH,
+        batches: Math.ceil(tiles / TILE_BATCH),
+        visionMs: performance.now() - start
+      };
+      return features;
+    }
+    catch (err) {
+      for (const chunk of chunks) {
+        chunk.dispose();
+      }
+      throw err;
+    }
+  };
+};
 
 env.useBrowserCache = false;
 env.useFSCache = false;
@@ -90,6 +167,7 @@ async function loadModel() {
         },
         device: 'webgpu'
       });
+      installTileBatching(model);
       return 'webgpu';
     }
     catch (e) {
@@ -101,6 +179,7 @@ async function loadModel() {
         },
         device: 'wasm'
       });
+      installTileBatching(model);
 
       return 'wasm';
     }
@@ -112,15 +191,21 @@ self.onmessage = async event => {
   if (type === 'PROCESS_FILE') {
     try {
       // Load model lazily on first request
+      const loadStart = performance.now();
       const device = await loadModel();
+      const loadMs = performance.now() - loadStart;
+      const inferenceStart = performance.now();
 
       self.postMessage({
         type: 'REPORT',
         status: 'Constructing Prompt...'
       });
 
+      const imageStart = performance.now();
       const image = await load_image(src);
+      const imageMs = performance.now() - imageStart;
 
+      const processorStart = performance.now();
       const messages = [{
         role: 'user',
         content: [{
@@ -134,6 +219,7 @@ self.onmessage = async event => {
 
       const text = processor.apply_chat_template(messages, {add_generation_prompt: true});
       const inputs = await processor(text, [image], {do_image_splitting: true});
+      const processorMs = performance.now() - processorStart;
 
       const status = device === 'webgpu' ? 'Processing...' :
         `"WebGPU" is not accessible. Using the "WASM" fallback instead. Expect reduced performance. Processing...`;
@@ -144,6 +230,8 @@ self.onmessage = async event => {
 
       let content = '';
       let tokens = 0;
+      tileStats = null;
+      const generateStart = performance.now();
       await model.generate({
         ...inputs,
         max_new_tokens: 4096,
@@ -161,11 +249,26 @@ self.onmessage = async event => {
           }
         })
       });
+      const generateMs = performance.now() - generateStart;
 
       self.postMessage({
         type: 'DONE',
         text: content,
-        html: doclingToHtml(content.replace(/<\|end_of_text\|>$/, ''))
+        html: doclingToHtml(content.replace(/<\|end_of_text\|>$/, '')),
+        timings: {
+          loadMs,
+          inferenceMs: performance.now() - inferenceStart,
+          device,
+          stages: {
+            imageMs,
+            processorMs,
+            visionMs: tileStats?.visionMs,
+            tiles: tileStats?.tiles,
+            tileBatch: tileStats?.batch,
+            generateMs,
+            tokens
+          }
+        }
       });
     }
     catch (err) {

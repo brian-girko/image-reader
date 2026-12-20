@@ -1,0 +1,20 @@
+Granite Docling V2 browser engine
+================================
+
+The files in this directory are adapted from the MIT-licensed
+"docling-v2-pack" experiment by Oskar Austegard:
+
+  https://github.com/oaustegard/experiments/tree/main/docling-v2-pack/web
+  (commit 7be532c8000ca26cf09dd7d7dcc1af9a588b73db)
+
+License: see LICENSE in this directory.
+
+The model weights are served separately as a docling-v2-pack/1 pack. The
+engine selects the full-precision bf16 pack when the GPU can bind its 274 MB
+token table, and the int8 pack otherwise. Model: Granite Docling V2 500M by
+IBM, Apache-2.0.
+
+Changes from the upstream experiment:
+- DocLang formulas render with the extension's .formula class so KaTeX can
+  replace them in the result view.
+- The engine is wrapped by worker.mjs to use the extension's OCR protocol.

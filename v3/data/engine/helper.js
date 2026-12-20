@@ -10,6 +10,10 @@ if (typeof self.execute === 'undefined') {
           methods[id].report(report);
         }
         else if (command === 'result') {
+          result.timings = {
+            ...(result.timings || {}),
+            totalMs: performance.now() - methods[id].start
+          };
           methods[id].resolve(result);
         }
         else if (command === 'error') {
@@ -33,7 +37,7 @@ if (typeof self.execute === 'undefined') {
   }, report) => new Promise((resolve, reject) => {
     const frame = document.createElement('iframe');
     const id = 'worker-' + Math.random();
-    methods[id] = {report, resolve, reject, frame};
+    methods[id] = {report, resolve, reject, frame, start: performance.now()};
     frame.src = chrome.runtime.getURL('/data/engine/index.html?id=' + id);
     frame.style.display = 'none';
     frame.onload = () => frame.contentWindow.postMessage({

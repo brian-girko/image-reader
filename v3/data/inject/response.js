@@ -2,6 +2,76 @@
 'use strict';
 
 {
+  const GRANITE_V2 = 'granite-v2-500m';
+  const MODEL_NAMES = {
+    '3.02': 'Tesseract Low',
+    '4.0.0_fast': 'Tesseract Moderate',
+    '4.0.0': 'Tesseract Better',
+    '4.0.0_best': 'Tesseract Best',
+    'onnx-community/granite-docling-258M-ONNX': 'IBM Granite',
+    'granite-v2-500m': 'IBM Granite V2 High'
+  };
+  const modelName = accuracy => MODEL_NAMES[accuracy] || accuracy;
+
+  const visibleText = o => {
+    if (o.html) {
+      const doc = new DOMParser().parseFromString(o.html, 'text/html');
+      return doc.body.textContent || '';
+    }
+    return o.text || '';
+  };
+
+  const logPerformance = (o, accuracy) => {
+    const timings = o.timings || {};
+    const stages = timings.stages || {};
+    const value = number => Number.isFinite(number) ? Math.round(number) : '';
+    const totalMs = Number.isFinite(timings.totalMs) ? timings.totalMs : null;
+    const characters = visibleText(o).replace(/\s+/g, '').length;
+    const processorMs = Number.isFinite(stages.preprocessMs) ? stages.preprocessMs : stages.processorMs;
+    const row = {
+      Model: modelName(accuracy),
+      'Load (ms)': value(timings.loadMs),
+      'Image (ms)': value(stages.imageMs),
+      'Prep (ms)': value(processorMs),
+      'Vision (ms)': value(stages.visionMs),
+      'Prefill (ms)': value(stages.prefillMs),
+      'Decode (ms)': value(stages.decodeMs),
+      'Generate (ms)': value(stages.generateMs),
+      'Inference (ms)': value(timings.inferenceMs),
+      'Total (ms)': value(totalMs),
+      'Visible chars': characters,
+      'Chars/s': totalMs && totalMs > 0 ? Math.round(characters / (totalMs / 1000)) : '',
+      Tiles: value(stages.tiles),
+      Route: stages.route || '',
+      Tokens: value(stages.tokens),
+      Mode: timings.device || timings.pack || ''
+    };
+
+    const stageParts = [];
+    const addStage = (label, ms) => {
+      if (Number.isFinite(ms)) {
+        stageParts.push(`${label} ${Math.round(ms)} ms`);
+      }
+    };
+    addStage('load', timings.loadMs);
+    addStage('image', stages.imageMs);
+    addStage('prep', processorMs);
+    addStage('vision', stages.visionMs);
+    addStage('prefill', stages.prefillMs);
+    addStage('decode', stages.decodeMs);
+    if (!Number.isFinite(stages.prefillMs)) {
+      addStage('generate', stages.generateMs);
+    }
+    addStage('inference', timings.inferenceMs);
+    const breakdown = stageParts.length ? ` (${stageParts.join(', ')})` : '';
+    const mode = row.Mode ? `, ${row.Mode}` : '';
+    console.log(
+      `[OCR performance] ${row.Model}: ${row['Total (ms)']} ms total${breakdown},` +
+      ` ${row['Visible chars']} visible chars, ${row['Chars/s']} chars/s${mode}`
+    );
+    console.table([row]);
+  };
+
   const em = document.createElement('ocr-result');
   em.dataset.page = chrome.runtime.getManifest().homepage_url + '#faq8';
   em.controllers = new Set();
@@ -30,7 +100,10 @@
     const report = report => {
       command('message', report.status);
 
-      if (report.status === 'recognizing text') {
+      if (Number.isFinite(report.progress) && (report.progressType === 'lang' || report.progressType === 'recognize')) {
+        command('progress', report.progress, report.progressType);
+      }
+      else if (report.status === 'recognizing text') {
         command('progress', report.progress);
       }
       else if (report.status.startsWith('Streaming')) {
@@ -103,6 +176,7 @@
     // true when this invocation only scheduled a retry; the queue release
     // is then handed over to the rerun
     let retry = false;
+    const runStart = performance.now();
 
     try {
       // must live inside the try: a rejected crop (bad href) surfaces as an
@@ -112,7 +186,9 @@
       command('progress', 0);
       command('clear');
 
-      if (lang !== 'detect') {
+      // Granite V2 detects languages itself. Running the three auto-detect
+      // probes would load multiple copies of the model on the GPU at once.
+      if (lang !== 'detect' || em.dataset.accuracy === GRANITE_V2) {
         o = await ocr(lang, src);
       }
       else {
@@ -190,6 +266,8 @@
           o = oResult;
         }
 
+        logPerformance(o, em.dataset.accuracy);
+
         if (o.text.trim() === '') {
           command('build', {
             hocr: '<span style="color: red">No text was detected! Edit the image and drop it here to retry!</span>'
@@ -202,7 +280,10 @@
       }
     }
     catch (e) {
-      console.warn(e);
+      console.error(
+        `[OCR performance] ${modelName(em.dataset.accuracy)} failed after ${Math.round(performance.now() - runStart)} ms`,
+        e
+      );
       command('message', e.message || e);
     }
     finally {
@@ -275,8 +356,8 @@
   });
   em.addEventListener('closed', e => {
     if (e.metaKey || e.ctrlKey) {
-      // purge: true wipes the Granite model cache too (worker.js); an
-      // accuracy change deliberately leaves it alone
+      // purge: true wipes the Granite model caches too (worker.js); an
+      // accuracy change deliberately leaves them alone
       chrome.runtime.sendMessage({
         method: 'remove-indexeddb',
         purge: true
