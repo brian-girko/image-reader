@@ -86,3 +86,21 @@ select {
   color: #fff;
   background: #c0392b;
 }
+
+#granite-permission {
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+#granite-permission:hover:not(:disabled) {
+  background: var(--bg-alt);
+}
+#granite-permission:disabled {
+  color: var(--muted);
+  cursor: default;
+}

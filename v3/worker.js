@@ -6,6 +6,8 @@ if (typeof importScripts === 'function') {
   self.importScripts('/data/popup/shared.js');
 }
 
+const GRANITE_PACK_ORIGIN = 'https://pub-38421218e82c4d4ba2bc53974c28b55d.r2.dev/models/docling-v2-pack/*';
+
 const notify = async e => {
   try {
     const id = await chrome.notifications.create({
@@ -514,6 +516,31 @@ chrome.runtime.onMessage.addListener((request, sender, response) => {
     chrome.permissions.request({
       permissions: ['clipboardWrite']
     }, response);
+    return true;
+  }
+  else if (request.method === 'granite-permission') {
+    const origins = [GRANITE_PACK_ORIGIN];
+    // permissions.request must be called in this first synchronous turn so a
+    // user gesture from the options page or accuracy selector is preserved
+    if (request.request) {
+      chrome.permissions.request({
+        origins
+      }, granted => {
+        const e = chrome.runtime.lastError;
+        if (e) {
+          console.warn(e);
+        }
+        response(granted === true && !e);
+      });
+    }
+    else {
+      chrome.permissions.contains({
+        origins
+      }).then(granted => response(granted === true), e => {
+        console.warn(e);
+        response(false);
+      });
+    }
     return true;
   }
   else if (request.method === 'get-image') {

@@ -36,6 +36,47 @@ $('#legacy').addEventListener('change', e => {
   chrome.storage.local.set({'click-action': e.target.checked ? 'capture' : 'popup'});
 });
 
+const graniteButton = $('#granite-permission');
+const graniteStatus = $('#granite-permission-status');
+
+const granitePermission = request => new Promise(resolve => {
+  chrome.runtime.sendMessage({
+    method: 'granite-permission',
+    request
+  }, granted => {
+    if (chrome.runtime.lastError) {
+      console.warn(chrome.runtime.lastError.message);
+      resolve(false);
+      return;
+    }
+    resolve(granted === true);
+  });
+});
+
+const refreshGranitePermission = async (denied = false) => {
+  const granted = await granitePermission(false);
+  graniteButton.disabled = granted;
+  graniteButton.textContent = granted ? 'Access granted' : 'Grant access';
+  if (granted) {
+    graniteStatus.textContent = 'The extension can download the IBM Granite V2 High Accuracy model from its model host.';
+  }
+  else if (denied) {
+    graniteStatus.textContent = 'Access was not granted. IBM Granite V2 High Accuracy cannot load its model until access is allowed.';
+  }
+  else {
+    graniteStatus.textContent = 'IBM Granite V2 High Accuracy downloads its model from Cloudflare R2. Grant access before using this engine.';
+  }
+};
+
+graniteButton.addEventListener('click', async () => {
+  const granted = await granitePermission(true);
+  await refreshGranitePermission(!granted);
+});
+window.addEventListener('focus', () => refreshGranitePermission());
+chrome.permissions.onAdded?.addListener(() => refreshGranitePermission());
+chrome.permissions.onRemoved?.addListener(() => refreshGranitePermission());
+refreshGranitePermission();
+
 $('#clear-regions').addEventListener('click', async () => {
   const regions = await getRegions();
   const sites = new Set(regions.map(r => r.origin).filter(Boolean));

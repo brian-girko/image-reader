@@ -15,7 +15,9 @@
   ],
   "host_permissions": [
     "https://tessdata.projectnaptha.com/*.gz",
-    "https://raw.githubusercontent.com/naptha/tessdata/*",
+    "https://raw.githubusercontent.com/naptha/tessdata/*"
+  ],
+  "optional_host_permissions": [
     "https://pub-38421218e82c4d4ba2bc53974c28b55d.r2.dev/models/docling-v2-pack/*"
   ],
   "homepage_url": "https://webextension.org/listing/ocr.html",

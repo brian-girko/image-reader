@@ -3,6 +3,19 @@
 
 {
   const GRANITE_V2 = 'granite-v2-500m';
+  const granitePermission = request => new Promise(resolve => {
+    chrome.runtime.sendMessage({
+      method: 'granite-permission',
+      request
+    }, granted => {
+      if (chrome.runtime.lastError) {
+        console.warn(chrome.runtime.lastError.message);
+        resolve(false);
+        return;
+      }
+      resolve(granted === true);
+    });
+  });
   const MODEL_NAMES = {
     '3.02': 'Tesseract Low',
     '4.0.0_fast': 'Tesseract Moderate',
@@ -169,7 +182,7 @@
   };
 
   // if there is oResult object, run in inverted colors
-  const run = em.run = async (oResult, mode = 'normal') => {
+  const run = em.run = async (oResult, mode = 'normal', permission = null) => {
     const lang = oResult?.lang || em.dataset.language || 'eng';
 
     let o;
@@ -179,6 +192,15 @@
     const runStart = performance.now();
 
     try {
+      if (em.dataset.accuracy === GRANITE_V2) {
+        const granted = await (permission || granitePermission(false));
+        if (!granted) {
+          command('progress', 0);
+          command('clear');
+          command('message', 'IBM Granite V2 High Accuracy needs permission to download its model. Select the engine again or open Options to grant access.');
+          return;
+        }
+      }
       // must live inside the try: a rejected crop (bad href) surfaces as an
       // error message instead of an eternal "Please wait..."
       const src = await self.crop(em.href, em.box, mode);
@@ -332,11 +354,15 @@
       });
     }
   });
-  em.addEventListener('language-changed', () => run());
+  em.addEventListener('language-changed', () => {
+    const permission = em.dataset.accuracy === GRANITE_V2 ? granitePermission(true) : null;
+    run(undefined, 'normal', permission);
+  });
   em.addEventListener('accuracy-changed', () => {
+    const permission = em.dataset.accuracy === GRANITE_V2 ? granitePermission(true) : null;
     chrome.runtime.sendMessage({
       method: 'remove-indexeddb'
-    }, run);
+    }, () => run(undefined, 'normal', permission));
   });
   em.addEventListener('save-preference', e => {
     const prefs = e.detail;
