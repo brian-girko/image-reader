@@ -87,7 +87,8 @@ select {
   background: #c0392b;
 }
 
-#granite-permission {
+#granite-permission,
+#context-menu-enable {
   padding: 7px 14px;
   font-size: 13px;
   font-weight: 600;
@@ -97,10 +98,25 @@ select {
   border-radius: 6px;
   cursor: pointer;
 }
-#granite-permission:hover:not(:disabled) {
+#granite-permission:hover:not(:disabled),
+#context-menu-enable:hover:not(:disabled) {
   background: var(--bg-alt);
 }
-#granite-permission:disabled {
+#granite-permission:disabled,
+#context-menu-enable:disabled {
   color: var(--muted);
   cursor: default;
+}
+
+.context-menu-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+.context-menu-options[hidden] {
+  display: none;
+}
+.context-menu-options label.row {
+  font-weight: 500;
 }

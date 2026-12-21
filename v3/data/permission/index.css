@@ -1,0 +1,88 @@
+:root {
+  color-scheme: light dark;
+
+  --fg: light-dark(#1f1f1f, #ececec);
+  --bg: light-dark(#fff, #202124);
+  --bg-alt: light-dark(#f5f5f5, #303237);
+  --muted: light-dark(#767676, #9aa0a6);
+  --line: light-dark(#e5e5e5, #3c4043);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  font: 14px/1.5 system-ui, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  background: var(--bg-alt);
+}
+
+header img {
+  width: 28px;
+  height: 28px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 16px;
+}
+
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+p {
+  margin: 0;
+}
+
+#status {
+  min-height: 1.5em;
+  color: var(--muted);
+}
+
+.actions {
+  margin-top: auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+button {
+  padding: 7px 14px;
+  font-size: 13px;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--bg-alt);
+}
+
+button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+#grant {
+  font-weight: 600;
+}

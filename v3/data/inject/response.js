@@ -193,7 +193,16 @@
 
     try {
       if (em.dataset.accuracy === GRANITE_V2) {
-        const granted = await (permission || granitePermission(false));
+        let granted;
+        if (permission) {
+          granted = await permission;
+        }
+        else {
+          granted = await granitePermission(false);
+          if (!granted) {
+            granted = await granitePermission(true);
+          }
+        }
         if (!granted) {
           command('progress', 0);
           command('clear');

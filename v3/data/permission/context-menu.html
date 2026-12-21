@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Toolbar right-click actions</title>
+  <link rel="stylesheet" type="text/css" href="index.css">
+</head>
+<body>
+  <header>
+    <img src="/data/icons/32.png" alt="" width="28" height="28">
+    <h1>Toolbar right-click actions</h1>
+  </header>
+  <main>
+    <p>Add One-time OCR, Select New Region, Saved Regions, and a Show Popup Interface checkbox to the menu shown when you right-click the toolbar button.</p>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div class="actions">
+      <button id="grant" type="button">Enable right-click menu</button>
+      <button id="cancel" type="button">Not now</button>
+    </div>
+  </main>
+  <script src="/data/popup/shared.js"></script>
+  <script src="context-menu.js"></script>
+</body>
+</html>

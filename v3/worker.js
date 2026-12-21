@@ -1,4 +1,4 @@
-/* global originOf, getRegions, saveRegion, findRegion, deleteRegion*/
+/* global originOf, getRegions, saveRegion, findRegion, deleteRegion, GRANITE_PACK_ORIGIN, REGIONS_KEY, CONTEXT_MENU_PREFS_KEY, CONTEXT_MENU_DEFAULTS, ACTION_MENU_ONE_TIME, ACTION_MENU_NEW_REGION, ACTION_MENU_SAVED_REGIONS, ACTION_MENU_SHOW_POPUP, ACTION_MENU_REGION_PREFIX, getContextMenuPrefs, setContextMenuPrefs, allContextMenuPrefsDisabled, hasContextMenuPermission, removeAllActionMenus, rebuildActionMenus */
 
 // shared region helpers (popup/shared.js). Chrome: pulled into the service
 // worker here; Firefox: listed first in background.scripts, so guard it.
@@ -6,7 +6,59 @@ if (typeof importScripts === 'function') {
   self.importScripts('/data/popup/shared.js');
 }
 
-const GRANITE_PACK_ORIGIN = 'https://pub-38421218e82c4d4ba2bc53974c28b55d.r2.dev/models/docling-v2-pack/*';
+const IS_FIREFOX = chrome.runtime.getURL('').startsWith('moz-extension:');
+
+let granitePermissionWindowId = null;
+let granitePermissionOpening = null;
+let granitePermissionWaiters = [];
+
+const resolveGranitePermission = granted => {
+  const waiters = granitePermissionWaiters;
+  granitePermissionWaiters = [];
+  for (const waiter of waiters) {
+    try {
+      waiter(granted);
+    }
+    catch (e) {
+      console.warn(e);
+    }
+  }
+};
+
+const finishGranitePermission = (granted, closeWindow = true) => {
+  const id = granitePermissionWindowId;
+  granitePermissionWindowId = null;
+  resolveGranitePermission(granted);
+  if (closeWindow && typeof id === 'number') {
+    chrome.windows.remove(id).catch(() => {});
+  }
+};
+
+const openGranitePermissionWindow = response => {
+  granitePermissionWaiters.push(response);
+  if (granitePermissionWindowId !== null) {
+    chrome.windows.update(granitePermissionWindowId, {
+      focused: true
+    }).catch(() => {});
+    return;
+  }
+  if (granitePermissionOpening) {
+    return;
+  }
+  granitePermissionOpening = chrome.windows.create({
+    url: chrome.runtime.getURL('/data/permission/index.html'),
+    type: 'popup',
+    width: 460,
+    height: 300
+  }).then(win => {
+    granitePermissionWindowId = win.id;
+  }).catch(e => {
+    console.warn(e);
+    resolveGranitePermission(false);
+  }).finally(() => {
+    granitePermissionOpening = null;
+  });
+};
 
 const notify = async e => {
   try {
@@ -200,6 +252,109 @@ const startCapture = async (tab, pickMode = 'ocr', savedRegion = null) => {
 
 const onClicked = tab => startCapture(tab);
 
+/* action-button context menu: optional permission, independent of click
+   behavior. The actual item list is shared with options and permission pages. */
+let actionMenuSync = Promise.resolve();
+let actionMenuListenerBound = false;
+
+const bindActionMenuClicks = () => {
+  if (actionMenuListenerBound || !chrome.contextMenus) {
+    return;
+  }
+  actionMenuListenerBound = true;
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === ACTION_MENU_ONE_TIME) {
+      startCapture(tab, 'ocr').catch(notify);
+    }
+    else if (info.menuItemId === ACTION_MENU_NEW_REGION) {
+      startCapture(tab, 'save-ocr').catch(notify);
+    }
+    else if (info.menuItemId === ACTION_MENU_SHOW_POPUP) {
+      chrome.storage.local.set({
+        'click-action': info.checked === true ? 'popup' : 'capture'
+      }).catch(notify);
+    }
+    else if (String(info.menuItemId).startsWith(ACTION_MENU_REGION_PREFIX)) {
+      const id = String(info.menuItemId).slice(ACTION_MENU_REGION_PREFIX.length);
+      findRegion(id).then(region => {
+        if (!region) {
+          return notify('Saved region not found');
+        }
+        if (!tab) {
+          return notify('No active tab');
+        }
+        enqueue(() => captureRegion(tab, region));
+      }).catch(notify);
+    }
+  });
+};
+
+const syncActionMenus = () => {
+  actionMenuSync = actionMenuSync.then(async () => {
+    if (!await hasContextMenuPermission()) {
+      await removeAllActionMenus();
+      return true;
+    }
+    bindActionMenuClicks();
+    return rebuildActionMenus();
+  }).catch(e => {
+    console.warn(e);
+    return false;
+  });
+  return actionMenuSync;
+};
+
+// A click that wakes an idle worker is dispatched only to listeners that
+// already exist, so bind synchronously whenever the optional API is available.
+if (chrome.contextMenus) {
+  bindActionMenuClicks();
+}
+syncActionMenus();
+chrome.permissions.onAdded?.addListener(syncActionMenus);
+chrome.permissions.onRemoved?.addListener(syncActionMenus);
+chrome.runtime.onStartup.addListener(syncActionMenus);
+
+/* the popup cannot safely finish an optional-permission request because the
+   browser may close it while the prompt is open. This window stays alive
+   and rebuilds the menus after permission is granted. */
+let contextMenuPermissionWindowId = null;
+let contextMenuPermissionOpening = null;
+
+const openContextMenuPermissionWindow = () => {
+  if (contextMenuPermissionWindowId !== null) {
+    return chrome.windows.update(contextMenuPermissionWindowId, {
+      focused: true
+    }).catch(() => {});
+  }
+  if (contextMenuPermissionOpening) {
+    return contextMenuPermissionOpening;
+  }
+  contextMenuPermissionOpening = chrome.windows.create({
+    url: chrome.runtime.getURL('/data/permission/context-menu.html'),
+    type: 'popup',
+    width: 460,
+    height: 300
+  }).then(win => {
+    if (win.id !== undefined) {
+      contextMenuPermissionWindowId = win.id;
+    }
+  }).finally(() => {
+    contextMenuPermissionOpening = null;
+  });
+  return contextMenuPermissionOpening;
+};
+
+const finishContextMenuPermission = async (granted, closeWindow = true) => {
+  const id = contextMenuPermissionWindowId;
+  contextMenuPermissionWindowId = null;
+  if (granted) {
+    syncActionMenus();
+  }
+  if (closeWindow && typeof id === 'number') {
+    await chrome.windows.remove(id).catch(() => {});
+  }
+};
+
 /* toolbar click behavior: popup by default, legacy direct capture when the
    user opts out. An empty popup string re-enables action.onClicked */
 const applyClickAction = async () => {
@@ -214,9 +369,23 @@ applyClickAction();
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes['click-action']) {
     applyClickAction();
-    if (changes['click-action'].newValue === 'capture') {
-      notify('Toolbar click now starts capture directly. Revert anytime: right-click the toolbar icon and select Options.');
+    const value = changes['click-action'].newValue;
+    if (value === 'capture') {
+      notify('Toolbar clicks now run One-time OCR directly. Revert anytime in Options or by unchecking Show Popup Interface in the right-click menu.');
     }
+    else if (value === 'popup') {
+      getContextMenuPrefs().then(async prefs => {
+        if (allContextMenuPrefsDisabled(prefs) && await hasContextMenuPermission()) {
+          await chrome.permissions.remove({
+            permissions: ['contextMenus']
+          });
+        }
+      }).catch(e => console.warn(e));
+    }
+    syncActionMenus();
+  }
+  if (area === 'local' && (changes[CONTEXT_MENU_PREFS_KEY] || changes[REGIONS_KEY])) {
+    syncActionMenus();
   }
 });
 
@@ -486,6 +655,32 @@ chrome.runtime.onMessage.addListener((request, sender, response) => {
   else if (request.method === 'quick-ocr') {
     activeTab().then(tab => startCapture(tab, 'ocr')).catch(notify);
   }
+  else if (request.method === 'sync-action-menus') {
+    syncActionMenus().then(ok => response(ok === true));
+    return true;
+  }
+  else if (request.method === 'open-context-menu-permission') {
+    (async () => {
+      if (await hasContextMenuPermission()) {
+        const ok = await syncActionMenus();
+        response({opened: false, ok});
+        return;
+      }
+      try {
+        await openContextMenuPermissionWindow();
+        response({opened: true});
+      }
+      catch (e) {
+        console.warn(e);
+        response({opened: false, error: true});
+      }
+    })();
+    return true;
+  }
+  else if (request.method === 'context-menu-permission-result') {
+    finishContextMenuPermission(request.granted === true).catch(e => console.warn(e));
+    response();
+  }
   else if (request.method === 'redraw-region') {
     findRegion(request.id).then(region => {
       if (!region) {
@@ -518,20 +713,41 @@ chrome.runtime.onMessage.addListener((request, sender, response) => {
     }, response);
     return true;
   }
+  else if (request.method === 'granite-permission-result') {
+    finishGranitePermission(request.granted === true);
+    response();
+  }
   else if (request.method === 'granite-permission') {
     const origins = [GRANITE_PACK_ORIGIN];
-    // permissions.request must be called in this first synchronous turn so a
-    // user gesture from the options page or accuracy selector is preserved
     if (request.request) {
-      chrome.permissions.request({
-        origins
-      }, granted => {
-        const e = chrome.runtime.lastError;
-        if (e) {
+      if (IS_FIREFOX) {
+        chrome.permissions.contains({
+          origins
+        }).then(granted => {
+          if (granted) {
+            response(true);
+          }
+          else {
+            openGranitePermissionWindow(response);
+          }
+        }, e => {
           console.warn(e);
-        }
-        response(granted === true && !e);
-      });
+          response(false);
+        });
+      }
+      else {
+        // permissions.request must be called in this first synchronous turn so
+        // a user gesture from the options page or accuracy selector is preserved
+        chrome.permissions.request({
+          origins
+        }, granted => {
+          const e = chrome.runtime.lastError;
+          if (e) {
+            console.warn(e);
+          }
+          response(granted === true && !e);
+        });
+      }
     }
     else {
       chrome.permissions.contains({
@@ -554,6 +770,7 @@ chrome.runtime.onMessage.addListener((request, sender, response) => {
 
 // We no longer use IndexedDB
 chrome.runtime.onInstalled.addListener(() => {
+  syncActionMenus();
   try {
     indexedDB.databases().then(as => {
       for (const {name} of as) {
@@ -595,6 +812,12 @@ chrome.windows.onRemoved.addListener(windowId => {
       internals.delete(entry.tabId);
     }
     registry.delete(windowId);
+  }
+  if (windowId === granitePermissionWindowId) {
+    finishGranitePermission(false, false);
+  }
+  if (windowId === contextMenuPermissionWindowId) {
+    contextMenuPermissionWindowId = null;
   }
 });
 

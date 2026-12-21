@@ -11,7 +11,8 @@
     "scripting"
   ],
   "optional_permissions": [
-    "clipboardWrite"
+    "clipboardWrite",
+    "contextMenus"
   ],
   "host_permissions": [
     "https://tessdata.projectnaptha.com/*.gz",

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IBM Granite V2 model access</title>
+  <link rel="stylesheet" type="text/css" href="index.css">
+</head>
+<body>
+  <header>
+    <img src="/data/icons/32.png" alt="" width="28" height="28">
+    <h1>IBM Granite V2 High Accuracy</h1>
+  </header>
+  <main>
+    <p>IBM Granite V2 High Accuracy downloads its model from Cloudflare R2. Grant access so the extension can load the model.</p>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div class="actions">
+      <button id="grant" type="button">Grant access</button>
+      <button id="cancel" type="button">Cancel</button>
+    </div>
+  </main>
+  <script src="/data/popup/shared.js"></script>
+  <script src="index.js"></script>
+</body>
+</html>

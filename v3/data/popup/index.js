@@ -140,29 +140,92 @@ renameDialog.addEventListener('close', async () => {
 // popup before that races context teardown against the worker's cold start
 // and can drop the message (the region picker then silently never appeared).
 // Await first, close second.
+const startQuickOcr = async () => {
+  await chrome.runtime.sendMessage({method: 'quick-ocr'});
+  window.close();
+};
+
+const dontShowPopup = $('#dont-show-popup');
+
+dontShowPopup.addEventListener('change', async () => {
+  const hidePopup = dontShowPopup.checked;
+  dontShowPopup.disabled = true;
+  try {
+    await chrome.storage.local.set({
+      'click-action': hidePopup ? 'capture' : 'popup'
+    });
+    if (hidePopup) {
+      const result = await chrome.runtime.sendMessage({
+        method: 'open-context-menu-permission'
+      });
+      if (result?.opened) {
+        window.close();
+        return;
+      }
+    }
+  }
+  catch (e) {
+    console.warn(e);
+  }
+  dontShowPopup.disabled = false;
+});
+
 $('#draw').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({method: 'draw-region'});
   window.close();
 });
 $('#quick').addEventListener('click', async () => {
-  await chrome.runtime.sendMessage({method: 'quick-ocr'});
-  window.close();
+  await startQuickOcr();
 });
 $('#open-options').addEventListener('click', () => {
   chrome.runtime.openOptionsPage();
 });
 
+const getPopupOrigin = async tab => {
+  if (!tab) {
+    return '';
+  }
+  console.log(tab);
+
+  let origin = originOf(tab.url || tab.pendingUrl || '');
+  if (!origin && typeof tab.id === 'number') {
+    try {
+      // Some Chrome versions omit tab.url from popup queries even with
+      // activeTab; reading the origin from the page uses the same grant.
+      const [injection] = await chrome.scripting.executeScript({
+        target: {
+          tabId: tab.id
+        },
+        func: () => location.origin
+      });
+      console.log(injection);
+
+      origin = originOf(injection?.result || '');
+    }
+    catch (e) {
+      console.warn(e);
+    }
+  }
+  if (!origin || origin === 'null' || origin.startsWith('chrome') || origin.startsWith('moz-')) {
+    return '';
+  }
+  return origin;
+};
+
 const init = async () => {
   // activeTab is granted by opening the popup, so the URL is readable
-  const [tab] = await chrome.tabs.query({
-    active: true,
-    lastFocusedWindow: true
-  });
-  currentOrigin = tab ? originOf(tab.url) : '';
-
-  if (!currentOrigin || currentOrigin === 'null' || currentOrigin.startsWith('chrome') || currentOrigin.startsWith('moz-')) {
-    currentOrigin = '';
-  }
+  const [tabs, prefs] = await Promise.all([
+    chrome.tabs.query({
+      active: true,
+      currentWindow: true
+    }),
+    chrome.storage.local.get({
+      'click-action': 'popup'
+    })
+  ]);
+  const tab = tabs[0];
+  dontShowPopup.checked = prefs['click-action'] === 'capture';
+  currentOrigin = await getPopupOrigin(tab);
   if (currentOrigin === '') {
     $('#draw').disabled = true;
   }

@@ -92,6 +92,21 @@ h2 {
   background: var(--line);
 }
 
+.popup-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 9px;
+  color: var(--fg);
+  line-height: 1.35;
+  cursor: pointer;
+}
+.popup-option input {
+  flex: none;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+
 #empty {
   color: var(--muted);
   margin: 4px 0;
@@ -160,8 +175,8 @@ footer {
   text-align: right;
 }
 
-/* rename dialog */
-#rename {
+/* popup dialogs */
+.popup-dialog {
   width: min(300px, calc(100% - 24px));
   padding: 12px;
   border: 1px solid var(--line);
@@ -169,16 +184,23 @@ footer {
   background: var(--bg);
   color: var(--fg);
 }
-#rename h2 {
-  margin: 0 0 8px;
+.popup-dialog h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--fg);
 }
-#rename label {
+.popup-dialog p {
+  margin: 0 0 10px;
+}
+.popup-dialog label {
   display: block;
   margin-bottom: 4px;
   font-size: 12px;
   color: var(--muted);
 }
-#rename input {
+.popup-dialog input {
   width: 100%;
   box-sizing: border-box;
   margin: 0 0 12px;
@@ -189,37 +211,37 @@ footer {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-#rename-actions {
+.dialog-actions {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
+  flex-wrap: wrap;
 }
-#rename-actions button {
-  padding: 6px 14px;
+.dialog-actions button {
+  padding: 6px 12px;
   font-size: 13px;
   font-weight: 600;
   border-radius: 6px;
   cursor: pointer;
-}
-#rename-save {
-  color: var(--accent-fg);
-  background: var(--accent);
-  border: none;
-}
-#rename-save:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-#rename-save:enabled:hover {
-  filter: brightness(1.1);
-}
-#rename-cancel {
   color: var(--fg);
   background: transparent;
   border: 1px solid var(--line);
 }
-#rename-cancel:hover {
+.dialog-actions button:hover:not(:disabled) {
   background: var(--line);
+}
+.dialog-actions button.primary {
+  color: var(--accent-fg);
+  background: var(--accent);
+  border: none;
+}
+.dialog-actions button.primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.1);
+}
+.dialog-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* scroll containment for the modal and its backdrop */

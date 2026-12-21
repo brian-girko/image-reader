@@ -59,6 +59,29 @@
 
     <div class="option">
       <div class="two">
+        <label for="context-menu-enable">Toolbar right-click menu</label>
+        <button id="context-menu-enable" aria-describedby="context-menu-status">Enable right-click menu</button>
+      </div>
+      <p class="hint" id="context-menu-status" role="status" aria-live="polite">Adds selected actions when you right-click the toolbar button.</p>
+      <div id="context-menu-options" class="context-menu-options" hidden>
+        <label class="row">
+          <input type="checkbox" id="context-menu-one-time">
+          <span>One-time OCR</span>
+        </label>
+        <label class="row">
+          <input type="checkbox" id="context-menu-new-region">
+          <span>Select New Region</span>
+        </label>
+        <label class="row">
+          <input type="checkbox" id="context-menu-saved-regions">
+          <span>Saved Regions</span>
+        </label>
+      </div>
+      <p class="hint">Uses the optional Context Menus permission. Show Popup Interface stays in the menu while popup mode is off so you can switch back.</p>
+    </div>
+
+    <div class="option">
+      <div class="two">
         <label>Saved regions</label>
         <button id="clear-regions">Clear all saved regions</button>
       </div>
